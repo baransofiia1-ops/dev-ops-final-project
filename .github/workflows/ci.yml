@@ -2,61 +2,60 @@ name: Node.js CI/CD with Docker Compose
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
+
+env:
+  APP_DIR: students/sofia-baran
+  IMAGE_NAME: dev-ops-app
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: 20
 
       - name: Install dependencies
-        working-directory: students/sofia-baran/src
+        working-directory: ${{ env.APP_DIR }}
         run: npm install
 
-      - uses: docker/login-action@v3
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_TOKEN }}
 
-      - name: Set image tag
-        run: echo "IMAGE_TAG=${GITHUB_SHA::7}" >> $GITHUB_ENV
-
-      - name: Build and push
-        run: |
-          docker build -t ${{ secrets.DOCKER_USERNAME }}/nodeapp:$IMAGE_TAG -f students/sofia-baran/Dockerfile students/sofia-baran
-          docker push ${{ secrets.DOCKER_USERNAME }}/nodeapp:$IMAGE_TAG
-
-      - name: Decode SSH key
-        run: |
-          echo "EC2_KEY<<EOF" >> $GITHUB_ENV
-          echo "${{ secrets.EC2_SSH_KEY_B64 }}" | base64 -d >> $GITHUB_ENV
-          echo "EOF" >> $GITHUB_ENV
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ env.APP_DIR }}
+          push: true
+          tags: ${{ secrets.DOCKER_USERNAME }}/${{ env.IMAGE_NAME }}:latest
 
       - name: Copy compose file to EC2
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ubuntu
-          key: ${{ env.EC2_KEY }}
-          source: "students/sofia-baran/docker-compose.yml"
-          target: "~/app"
+          key: ${{ secrets.EC2_SSH_KEY }}
+          source: ${{ env.APP_DIR }}/docker-compose.yml
+          target: /home/ubuntu/app
           strip_components: 2
 
-      - name: Deploy to EC2
+      - name: Deploy on EC2
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ubuntu
-          key: ${{ env.EC2_KEY }}
-          envs: IMAGE_TAG
+          key: ${{ secrets.EC2_SSH_KEY }}
           script: |
-            cd ~/app
-            export IMAGE_TAG=$IMAGE_TAG
+            cd /home/ubuntu/app
+            export DOCKER_USERNAME=${{ secrets.DOCKER_USERNAME }}
             docker compose pull
             docker compose up -d
+            docker image prune -f
