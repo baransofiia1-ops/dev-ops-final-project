@@ -5,7 +5,7 @@ on:
     branches: [main]
 
 env:
-  IMAGE_NAME: dev-ops-app
+  IMAGE_NAME: nodeapp
 
 jobs:
   build:
