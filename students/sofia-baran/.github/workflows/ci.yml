@@ -38,7 +38,7 @@ jobs:
       - name: Decode SSH key
         run: |
           echo "${{ secrets.EC2_SSH_KEY_B64 }}" | base64 -d > ec2_key.pem
-          chmod 600 ec2_key.pem
+          chmod 644 ec2_key.pem
 
       - name: Copy compose file to EC2
         uses: appleboy/scp-action@v0.1.7
@@ -62,3 +62,4 @@ jobs:
             export IMAGE_TAG=$IMAGE_TAG
             docker compose pull
             docker compose up -d
+
